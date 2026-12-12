@@ -1,0 +1,9 @@
+{
+  "name": "Trip",
+  "short_name": "Trip",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#0c3d4f",
+  "theme_color": "#0c3d4f",
+  "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]
+}

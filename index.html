@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0c3d4f">
+<title>Trip</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#08161c);--ink:light-dark(#10222a,#e6eff2);--mute:light-dark(#5a6d74,#93a8b0);
+--sea:#0c3d4f;--sea2:#11566d;--foam:light-dark(#eef5f7,#0f2630);--line:light-dark(#dbe5e8,#1d3a45);
+--sun:#ff6a3d;--sunink:light-dark(#c7401a,#ff8a64);--ok:light-dark(#1f7a4d,#5fd39a);--card:light-dark(#ffffff,#0d1f27)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.wrap{max-width:860px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left)) 0 max(16px,env(safe-area-inset-right))}
+header{background:var(--sea);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 0 20px}
+header h1{font-size:clamp(30px,7vw,46px);font-weight:800;letter-spacing:-.01em}
+.sub{color:#b9d6df;margin:6px 0 18px}
+.route{display:flex;align-items:flex-start;overflow-x:auto;padding-bottom:6px}
+.stop{flex:none;display:flex;flex-direction:column;align-items:center;width:52px;text-align:center}
+.dot{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid var(--sun)}
+.stop b{font:700 13px Archivo,sans-serif;margin-top:6px}
+.stop small{color:#b9d6df;font-size:13px;line-height:1.2}
+.leg{flex:1 0 8px;height:3px;background:#fff;margin-top:7px;opacity:.85}
+.leg.gap{background:repeating-linear-gradient(90deg,var(--sun) 0 6px,transparent 6px 11px);opacity:1}
+.next{margin-top:18px;background:var(--sea2);border-radius:14px;padding:14px 16px;display:grid;gap:4px}
+.next .k{color:#b9d6df;font-size:13px}
+.next .t{font:700 20px/1.2 Archivo,sans-serif}
+.next .c{color:#ffd3c4;font-weight:600}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:4px;overflow-x:auto}
+nav a{flex:none;padding:13px 12px;min-height:44px;color:var(--mute);text-decoration:none;font-weight:600;border-bottom:3px solid transparent}
+nav a[aria-current=page]{color:var(--ink);border-color:var(--sun)}
+.note{margin:14px 0 0;padding:10px 14px;border-radius:10px;background:var(--foam);color:var(--mute);font-size:14px}
+.note:empty{display:none}
+section{padding:6px 0 calc(40px + env(safe-area-inset-bottom))}
+section[hidden],[hidden]{display:none!important}
+.day{margin-top:22px}
+.day h2{font-size:20px;display:flex;justify-content:space-between;gap:10px;align-items:baseline;border-bottom:2px solid var(--ink);padding-bottom:6px}
+.day h2 span{font:500 14px Inter,sans-serif;color:var(--mute)}
+.item{display:grid;grid-template-columns:62px minmax(0,1fr);gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.tm{font:700 16px Archivo,sans-serif}
+.tm small{display:block;font:500 13px Inter,sans-serif;color:var(--mute)}
+.it h3{font-size:18px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ft{color:var(--mute);font-size:15px;margin-top:2px}
+.dt{white-space:pre-line;font-size:15px;margin-top:6px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.pill{font:600 12.5px Inter,sans-serif;padding:2px 9px;border-radius:99px;background:var(--foam);color:var(--mute);white-space:nowrap}
+.pill.todo{background:color-mix(in srgb,var(--sun) 16%,transparent);color:var(--sunink)}
+.pill.booked,.pill.done,.pill.best{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.kind{font:700 12px Inter,sans-serif;color:var(--mute)}
+.btn{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.btn.main{background:var(--sun);border-color:var(--sun);color:#fff}
+.btn.sm{min-height:36px;padding:4px 11px;font-size:14px}
+.ref{font:700 17px Archivo,sans-serif;letter-spacing:.04em}
+.task{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:8px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
+.task input{width:26px;height:26px;margin:9px;accent-color:var(--ok)}
+.task.done h3{text-decoration:line-through;color:var(--mute)}
+.lead{font-size:17px;margin:18px 0 6px}
+.verdict{border-left:4px solid var(--sun);padding:6px 0 6px 14px;margin:16px 0;font-weight:600}
+.reftbl{width:100%;border-collapse:collapse;margin-top:14px}
+.reftbl td{padding:12px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.reftbl td:last-child{text-align:right}
+textarea,input[type=text],input[type=password],input[type=date],input[type=time],select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+textarea{min-height:96px;resize:vertical}
+.box{margin-top:18px;display:grid;gap:12px}
+.sheet{position:fixed;inset:0;background:rgb(0 0 0/.45);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.panel{background:var(--bg);width:min(620px,100%);max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:18px 16px calc(28px + env(safe-area-inset-bottom));display:grid;gap:10px}
+.panel label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sm-mute{color:var(--mute);font-size:14px}
+.setup{padding:28px 0 60px;display:grid;gap:14px;max-width:560px}
+.setup ol{margin:0;padding-left:20px;display:grid;gap:8px}
+code{overflow-wrap:anywhere;background:var(--foam);padding:1px 5px;border-radius:5px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1 id="title">Trip</h1>
+<p class="sub" id="subtitle">Your private trip companion</p>
+<div class="route" id="route" aria-label="Route"></div>
+<div class="next" id="next" hidden></div>
+</div></header>
+<nav id="nav" hidden><div class="wrap" id="tabs">
+<a href="#plan">Plan</a><a href="#arrival">Arrival</a><a href="#todo">To do</a><a href="#refs">Refs &amp; info</a><a href="#sync">Sync</a>
+</div></nav>
+<main class="wrap">
+<p class="note" id="status"></p>
+<div class="setup" id="setup" hidden>
+<h2>Connect your trip</h2>
+<p>The trip details live in a private GitHub repo. This page reads and writes them with a token that stays on this device and is only ever sent to api.github.com.</p>
+<ol>
+<li>Create a token at <b>github.com/settings/personal-access-tokens/new</b>: Repository access → <b>Only select repositories</b> → the data repo; Permissions → <b>Contents: Read and write</b>.</li>
+<li>Paste it below.</li>
+</ol>
+<label class="sm-mute">Data repo<input type="text" id="repo" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<label class="sm-mute">Token<input type="password" id="token" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<div class="row"><button class="btn main" id="connect">Connect</button></div>
+<p class="sm-mute" id="setupmsg" aria-live="polite"></p>
+</div>
+<section id="v-plan" hidden><div id="plan"></div></section>
+<section id="v-arrival" hidden>
+<p class="lead" id="a-intro"></p>
+<p class="verdict" id="a-verdict"></p>
+<div id="arrival"></div>
+<p class="sm-mute" id="a-note"></p>
+</section>
+<section id="v-todo" hidden><div id="todo"></div></section>
+<section id="v-refs" hidden><table class="reftbl" id="refs"></table><div id="info"></div></section>
+<section id="v-sync" hidden>
+<div class="box">
+<h2>Sync</h2>
+<p id="syncinfo" class="sm-mute"></p>
+<div class="row"><button class="btn main" id="refresh">Refresh now</button><button class="btn" id="add">Add an item</button></div>
+<p>To change things by chat, tell Claude what happened, e.g. "easyJet is delayed 1 hour" or "booked TAP Faro–Barcelona Dec 28 10:05, ref ABC123". Claude edits <code>trip.json</code> in the data repo, and this page picks it up the next time you open it or tap Refresh.</p>
+<p class="sm-mute">Edits made here save to the data repo a moment after you make them. If two devices change things at once, the most recent change to each item wins.</p>
+<div class="row"><button class="btn" id="disconnect">Disconnect this device</button></div>
+</div>
+</section>
+</main>
+<div class="sheet" id="sheet" hidden><form class="panel" id="form">
+<h2 id="ftitle">Edit</h2>
+<label>Title<input type="text" name="title" required></label>
+<div class="two"><label>Type<select name="kind"><option value="flight">Flight</option><option value="ground">Ground transport</option><option value="stay">Stay</option><option value="task">To do</option><option value="option">Arrival option</option><option value="info">Info</option></select></label>
+<label>Status<select name="status"><option value="todo">To do</option><option value="booked">Booked</option><option value="done">Done</option><option value="option">Option</option><option value="best">Best option</option><option value="info">Info</option></select></label></div>
+<div class="two"><label>Date<input type="date" name="date"></label><label>Time zone<select name="tz"><option value="+01:00">Denmark / Italy / Spain</option><option value="+00:00">Portugal</option></select></label></div>
+<div class="two"><label>Start<input type="time" name="time"></label><label>End / arrive<input type="time" name="end"></label></div>
+<div class="two"><label>From<input type="text" name="from"></label><label>To<input type="text" name="to"></label></div>
+<label>Booking reference<input type="text" name="ref"></label>
+<label>Notes<textarea name="detail"></textarea></label>
+<div class="row"><button class="btn main" type="submit">Save</button><button class="btn" type="button" id="cancel">Cancel</button><button class="btn" type="button" id="del" style="margin-left:auto">Delete</button></div>
+</form></div>
+<script src="app.js"></script>
+</body>
+</html>
