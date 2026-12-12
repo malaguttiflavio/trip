@@ -47,6 +47,7 @@ section{padding:6px 0 calc(40px + env(safe-area-inset-bottom))}
 section[hidden],[hidden]{display:none!important}
 .day{margin-top:22px}
 .day h2{font-size:20px;display:flex;justify-content:space-between;gap:10px;align-items:baseline;border-bottom:2px solid var(--ink);padding-bottom:6px}
+.option-label{font-size:15px;margin-top:16px;color:var(--mute)}
 .day h2 span{font:500 14px Inter,sans-serif;color:var(--mute)}
 .item{display:grid;grid-template-columns:62px minmax(0,1fr);gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
 .tm{font:700 16px Archivo,sans-serif}
@@ -95,10 +96,10 @@ code{overflow-wrap:anywhere;background:var(--foam);padding:1px 5px;border-radius
 <a href="#plan">Plan</a><a href="#arrival">Arrival</a><a href="#todo">To do</a><a href="#refs">Refs &amp; info</a><a href="#sync">Sync</a>
 </div></nav>
 <main class="wrap">
-<p class="note" id="status"></p>
+<p class="note" id="status" role="status"></p>
 <div class="setup" id="setup" hidden>
 <h2>Connect your trip</h2>
-<p>The trip details live in a private GitHub repo. This page reads and writes them with a token that stays on this device and is only ever sent to api.github.com.</p>
+<p>The trip details live in a private GitHub repo. The app won't sync with a public repo. It uses a token that stays on this device and is only ever sent to api.github.com.</p>
 <ol>
 <li>Create a token at <b>github.com/settings/personal-access-tokens/new</b>: Repository access → <b>Only select repositories</b> → the data repo; Permissions → <b>Contents: Read and write</b>.</li>
 <li>Paste it below.</li>
@@ -122,8 +123,8 @@ code{overflow-wrap:anywhere;background:var(--foam);padding:1px 5px;border-radius
 <h2>Sync</h2>
 <p id="syncinfo" class="sm-mute"></p>
 <div class="row"><button class="btn main" id="refresh">Refresh now</button><button class="btn" id="add">Add an item</button></div>
-<p>To change things by chat, tell Claude what happened, e.g. "easyJet is delayed 1 hour" or "booked TAP Faro–Barcelona Dec 28 10:05, ref ABC123". Claude edits <code>trip.json</code> in the data repo, and this page picks it up the next time you open it or tap Refresh.</p>
-<p class="sm-mute">Edits made here save to the data repo a moment after you make them. If two devices change things at once, the most recent change to each item wins.</p>
+<p>Changes made to <code>trip.json</code> in your private data repo appear here the next time you open the app or tap Refresh.</p>
+<p class="sm-mute">Edits queue on this device and sync when you're online. Changes to different fields are combined; if both devices change the same field, the last sync wins.</p>
 <div class="row"><button class="btn" id="disconnect">Disconnect this device</button></div>
 </div>
 </section>
@@ -131,7 +132,7 @@ code{overflow-wrap:anywhere;background:var(--foam);padding:1px 5px;border-radius
 <div class="sheet" id="sheet" hidden><form class="panel" id="form">
 <h2 id="ftitle">Edit</h2>
 <label>Title<input type="text" name="title" required></label>
-<div class="two"><label>Type<select name="kind"><option value="flight">Flight</option><option value="ground">Ground transport</option><option value="stay">Stay</option><option value="task">To do</option><option value="option">Arrival option</option><option value="info">Info</option></select></label>
+<div class="two"><label>Type<select name="kind"><option value="flight">Flight</option><option value="ground">Ground transport</option><option value="stay">Stay</option><option value="task">To do</option><option value="option">Route option</option><option value="info">Info</option></select></label>
 <label>Status<select name="status"><option value="todo">To do</option><option value="booked">Booked</option><option value="done">Done</option><option value="option">Option</option><option value="best">Best option</option><option value="info">Info</option></select></label></div>
 <div class="two"><label>Date<input type="date" name="date"></label><label>Time zone<select name="tz"><option value="+01:00">Denmark / Italy / Spain</option><option value="+00:00">Portugal</option></select></label></div>
 <div class="two"><label>Start<input type="time" name="time"></label><label>End / arrive<input type="time" name="end"></label></div>
