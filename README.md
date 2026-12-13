@@ -12,18 +12,18 @@ A single-page web app with no build step and no backend, served by GitHub Pages:
 
 ## Where the data lives
 
-This repo holds **no trip data**. The trip (`trip.json`) lives in the private repo
-`malaguttiflavio/trip-data`, which explains its format in its README. The page reads and writes it through the GitHub
+This repo holds **no trip data**. Put `trip.json` in a separate **private** GitHub repo and enter
+its `owner/repo` when connecting. The app checks repository visibility before syncing. It uses the GitHub
 contents API with a fine-grained token that is:
 
 - scoped to that one repo with **Contents: Read and write**,
 - pasted once per device on the page's Connect screen,
 - kept in that device's `localStorage` and only ever sent to `api.github.com`.
 
-The page pulls when it opens or returns to the foreground, and on **Sync → Refresh now**. It pushes about
-a second after an edit. If the file changed underneath (another device, or Claude editing it from chat),
-the push re-reads it, re-applies the pending edits and tries once more. The last copy it read stays in
-`localStorage`, so the trip still shows offline.
+The page syncs when it opens, returns to the foreground, gets back online, or you tap **Sync → Refresh now**.
+Local changes are queued between app restarts, then applied to the latest file before saving. For simultaneous
+changes to the same field, the last sync wins. The local copy stays available offline.
+In Plan, dated `option` and `best` status items sit below the main schedule; only timed bookings drive the countdown.
 
 **Sync → Disconnect this device** removes the token and the saved copy.
 
@@ -39,3 +39,7 @@ then open http://localhost:8000.
 
 Open the Pages URL in Safari → Share → **Add to Home Screen**, then connect once inside the home-screen app.
 The home-screen app keeps its own storage, separate from Safari.
+
+## Test
+
+Run `node test.cjs` to check sync and itinerary rendering with a mocked GitHub API and fictional data.

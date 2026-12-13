@@ -3,76 +3,90 @@
 {
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const K = {token:'tripToken', repo:'tripRepo', cache:'tripCache'};
-const DEFAULT_REPO = 'malaguttiflavio/trip-data';
+const K = {token:'tripToken', repo:'tripRepo', cache:'tripCache', pending:'tripPending'};
+const repoPattern = /^[\w.-]+\/[\w.-]+$/;
 const FILE = 'trip.json';
-const store = {get:k=>{try{return localStorage.getItem(k)}catch(e){return null}}, set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}, del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+const store = {get:k=>{try{return localStorage.getItem(k)}catch(e){return null}}, set:(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}}, del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
 
-let trip = null, sha = null, pending = [], pushTimer = null, lastPull = null, editing = null;
+let trip = null, sha = null, pending = [], pushTimer = null, lastPull = null, editing = null, inFlight = null;
 const items = () => trip ? trip.items : [];
 
 const KINDS = {flight:'Flight',ground:'Ground',stay:'Stay',task:'To do',option:'Option',info:'Info'};
 const STAT = {todo:'To do',booked:'Booked',done:'Done',option:'Option',best:'Best bet',info:'Info'};
 const ts = i => i.date ? new Date(i.date+'T'+(i.time||'00:00')+':00'+(i.tz||'+01:00')).getTime() : NaN;
 const sortT = (a,b) => {const x=ts(a),y=ts(b); if(isNaN(x)&&isNaN(y)) return (a.order??0)-(b.order??0); if(isNaN(x)) return 1; if(isNaN(y)) return -1; return x-y};
+const isOption = i => i.status==='option' || i.status==='best';
 const fmtDay = d => new Date(d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'});
 const note = t => { $('#status').textContent = t || '' };
 
 // ---------- GitHub sync ----------
-const repo = () => store.get(K.repo) || DEFAULT_REPO;
+const repo = () => store.get(K.repo) || '';
 const token = () => store.get(K.token);
-const api = () => `https://api.github.com/repos/${repo()}/contents/${FILE}`;
+const repoAPI = () => `https://api.github.com/repos/${repo()}`;
+const api = () => `${repoAPI()}/contents/${FILE}`;
 const hdr = () => ({Authorization:'Bearer '+token(), Accept:'application/vnd.github+json'});
 const b64dec = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,'')), c => c.charCodeAt(0)));
 const b64enc = s => { const b = new TextEncoder().encode(s); let x=''; for (let i=0;i<b.length;i+=0x8000) x += String.fromCharCode(...b.subarray(i,i+0x8000)); return btoa(x) };
 
+async function requirePrivateRepo(){
+  if (!repoPattern.test(repo())) throw new Error('Use owner/repo for the data repository.');
+  const r = await fetch(repoAPI(), {headers:hdr(), cache:'no-store'});
+  if (!r.ok) throw new Error('Cannot verify the data repo ('+r.status+'). Check your token and repository access.');
+  const data = await r.json();
+  if (data.private !== true || data.visibility !== 'private') throw new Error('Sync paused: make the data repo private in GitHub Settings.');
+}
 async function pull(){
-  const r = await fetch(api()+'?_='+Date.now(), {headers:hdr(), cache:'no-store'});
-  if (r.status===401 || r.status===403) throw new Error('The token was refused ('+r.status+'). Check it has Contents read/write on '+repo()+'.');
+  await requirePrivateRepo();
+  const r = await fetch(api(), {headers:hdr(), cache:'no-store'});
   if (r.status===404) throw new Error('Could not find '+FILE+' in '+repo()+'.');
   if (!r.ok) throw new Error('GitHub answered '+r.status);
   const j = await r.json();
-  sha = j.sha;
   const fresh = JSON.parse(b64dec(j.content));
-  pending.forEach(op => apply(fresh, op));   // keep edits not yet saved
+  if (!Array.isArray(fresh.items)) throw new Error('The trip file is missing its items list.');
+  pending.forEach(op => apply(fresh, op));
+  sha = j.sha;
   trip = fresh; lastPull = new Date();
   store.set(K.cache, JSON.stringify(trip));
 }
 function apply(t, op){
   const i = t.items.findIndex(x => x.id===op.id);
   if (op.del) { if (i>=0) t.items.splice(i,1); return }
+  if (op.patch) { if (i>=0) t.items[i] = {...t.items[i], ...op.patch}; return }
   if (i>=0) t.items[i] = op.item; else t.items.push(op.item);
 }
-const queueKey = () => 'tripQueue:'+repo();
 function saveQueue(){
-  if (pending.length) store.set(queueKey(),JSON.stringify(pending));
-  else store.del(queueKey());
+  return store.set(K.pending, JSON.stringify({repo:repo(), ops:pending}));
 }
 function change(op){
-  apply(trip, op); pending.push(op); saveQueue();
-  store.set(K.cache, JSON.stringify(trip)); render();
-  clearTimeout(pushTimer); pushTimer = setTimeout(push, 1200);
-  note('Saving…');
+  apply(trip, op); pending.push(op);
+  const saved = saveQueue();
+  if (saved) store.set(K.cache, JSON.stringify(trip));
+  render();
+  clearTimeout(pushTimer); pushTimer = setTimeout(sync, 1200);
+  note(saved ? 'Saving…' : 'Saving… Keep this page open: this device could not store your edit.');
 }
-async function push(retry=true){
-  if (!pending.length || !token()) return;
-  if (!sha) { try { await pull() } catch(e) { note('Waiting to sync offline changes'); return } }
-  const sending = pending.slice();
-  trip.updated = new Date().toISOString();
-  const body = {message:'Update from trip app', content:b64enc(JSON.stringify(trip,null,1)), sha};
-  try{
+async function push(){
+  // Always start from the latest version, with the local queue already applied.
+  for (let attempt=0; pending.length; attempt++){
+    const sending = pending.slice();
+    trip.updated = new Date().toISOString();
+    const body = {message:'Update from trip app', content:b64enc(JSON.stringify(trip,null,1)), sha};
     const r = await fetch(api(), {method:'PUT', headers:hdr(), body:JSON.stringify(body)});
-    if (r.status===409 || r.status===422) { if (retry) { await pull(); return push(false) } throw new Error('Someone else changed the trip at the same moment. Tap Refresh and try again.') }
-    if (!r.ok) throw new Error('GitHub answered '+r.status);
-    sha = (await r.json()).content.sha;
-    pending = pending.filter(op => !sending.includes(op)); saveQueue();
-    note(''); render();
-  }catch(e){ note('Not saved yet: '+e.message+' It will retry when you reopen the app.') }
+    if (r.status===409 || r.status===422) {
+      if (attempt>=1) throw new Error('The data repo rejected the write ('+r.status+'). Check that your token has Contents: Read and write.');
+      await pull();
+      continue;
+    }
+    if (!r.ok) throw new Error('GitHub answered '+r.status+' while saving.');
+    pending = pending.slice(sending.length);
+    saveQueue();
+    store.set(K.cache, JSON.stringify(trip));
+    return;
+  }
 }
 
 // ---------- rendering ----------
 function pill(s){ return s ? `<span class="pill ${esc(s)}">${esc(STAT[s]||s)}</span>` : '' }
-
 const zone = z => z === '+00:00' ? 'WET' : z === '+01:00' ? 'CET' : z || '';
 const unresolved = i => i.group==='plan' && ['flight','ground','stay'].includes(i.kind)
   && !['booked','done'].includes(i.status);
@@ -123,7 +137,7 @@ function render(){
   timedTasks.forEach(i=>days[i.date].push(i));
   for (const day of Object.values(days)) day.sort((a,b)=>a.time && !b.time?-1:b.time && !a.time?1:sortT(a,b));
   const keys = Object.keys(days).sort((a,b) => !a?1:!b?-1:a.localeCompare(b));
-  $('#plan').innerHTML = overview(plan,tasks) + '<div class="row">'+keys.map(k=>`<button class="btn sm" data-day="${esc(k)}">${esc(k?fmtDay(k).split(',').pop(): 'Undated')}</button>`).join('')+'</div>' + keys.map(k => `<div class="day" id="day-${esc(k)}" style="scroll-margin-top:72px"><h2>${k?esc(fmtDay(k)):'Not scheduled yet'}<span>${days[k].length} item${days[k].length>1?'s':''}</span></h2>${days[k].map(i=>i.kind==='task'?checkRow(i):itemHTML).join('')}</div>`).join('') || '<p class="note">No plan items yet.</p>';
+  $('#plan').innerHTML = overview(plan,tasks) + '<div class="row">'+keys.map(k=>`<button class="btn sm" data-day="${esc(k)}">${esc(k?fmtDay(k).split(',').pop(): 'Undated')}</button>`).join('')+'</div>' + keys.map(k => `<div class="day" id="day-${esc(k)}" style="scroll-margin-top:72px"><h2>${k?esc(fmtDay(k)):'Not scheduled yet'}<span>${days[k].length} item${days[k].length>1?'s':''}</span></h2>${days[k].filter(i=>!isOption(i)).map(i=>i.kind==='task'?checkRow(i):itemHTML).join('') + (days[k].some(isOption) ? '<h3 class="option-label">Route options · not booked</h3>' + days[k].filter(isOption).map(itemHTML).join('') : '')}</div>`).join('') || '<p class="note">No plan items yet.</p>';
   const a = trip.arrival || {};
   $('#a-intro').textContent = a.intro || ''; $('#a-verdict').textContent = a.verdict || ''; $('#a-note').textContent = a.note || '';
   $('#a-verdict').hidden = !a.verdict;
@@ -183,7 +197,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', e => {
   const t = e.target.closest('[data-tick]'); if (!t) return;
   const it = items().find(i => i.id===t.dataset.tick); if (!it) return;
-  change({id:it.id, item:{...it, status:t.checked?'done':'todo'}});
+  change({id:it.id, patch:{status:t.checked?'done':'todo'}});
 });
 const F = $('#form');
 function openForm(i){
@@ -200,8 +214,12 @@ F.addEventListener('submit', e => {
   e.preventDefault();
   const o = {...(editing||{})};
   for (const el of F.elements) if (el.name) o[el.name] = el.value.trim();
-  if (!editing) { o.id = 'u-'+Date.now().toString(36); o.order = items().length; o.group = o.kind==='task'?'todo':o.kind==='option'?'arrival':o.kind==='info'&&!o.date?'info':'plan' }
-  change({id:o.id, item:o}); closeForm();
+  if (!editing) { o.id = 'u-'+Date.now().toString(36); o.order = items().length; o.group = o.kind==='task'?'todo':o.kind==='option'&&!o.date?'arrival':o.kind==='info'&&!o.date?'info':'plan' }
+  if (editing) {
+    const patch = Object.fromEntries([...F.elements].filter(el => el.name && o[el.name] !== (editing[el.name] ?? '')).map(el => [el.name,o[el.name]]));
+    if (Object.keys(patch).length) change({id:o.id, patch});
+  } else change({id:o.id, item:o});
+  closeForm();
 });
 $('#del').addEventListener('click', () => {
   if (!editing) return; const b = $('#del');
@@ -209,44 +227,52 @@ $('#del').addEventListener('click', () => {
   change({id:editing.id, del:true}); closeForm();
 });
 $('#add').addEventListener('click', () => openForm(null));
-$('#refresh').addEventListener('click', async () => {
-  note('Refreshing…');
-  try { if (!sha && pending.length) await pull(); await push(); if (pending.length) return; await pull(); note(''); render() } catch(e) { note(e.message) }
-});
+$('#refresh').addEventListener('click', () => { note('Refreshing…'); sync(); });
 $('#disconnect').addEventListener('click', () => {
   const b = $('#disconnect');
-  if (b.dataset.sure!=='1') { b.dataset.sure='1'; b.textContent='Tap again: removes the token and saved copy from this device'; return }
-  clearTimeout(pushTimer);
-  [queueKey(), K.token, K.cache].forEach(store.del); trip = null; sha = null; pending = [];
+  if (b.dataset.sure!=='1') { b.dataset.sure='1'; b.textContent=pending.length ? 'Tap again: also discards unsynced edits' : 'Tap again: removes the token and saved copy'; return }
+  [K.token, K.cache, K.pending].forEach(store.del); trip = null; sha = null; pending = [];
   location.hash = ''; location.reload();
 });
 $('#connect').addEventListener('click', async () => {
-  const t = $('#token').value.trim(), r = $('#repo').value.trim() || DEFAULT_REPO, msg = $('#setupmsg');
+  const t = $('#token').value.trim(), r = $('#repo').value.trim(), msg = $('#setupmsg');
   if (!t) { msg.textContent = 'Paste the token first.'; return }
+  if (!repoPattern.test(r)) { msg.textContent = 'Enter the private data repo as owner/repo.'; return }
+  if (r !== repo()) { [K.cache,K.pending].forEach(store.del); trip = null; pending = []; }
   store.set(K.token, t); store.set(K.repo, r); msg.textContent = 'Connecting…';
-  try { await pull(); $('#token').value=''; msg.textContent=''; render(); route() }
+  $('#connect').disabled = true;
+  try { await pull(); $('#token').value=''; msg.textContent=''; render(); route(); if (pending.length) sync() }
   catch(e) { store.del(K.token); msg.textContent = "Couldn't connect: " + e.message }
+  finally { $('#connect').disabled = false; }
 });
 
 // ---------- start ----------
 $('#repo').value = repo();
 try { const c = JSON.parse(store.get(K.cache)||'null'); if (c && Array.isArray(c.items)) trip = c } catch(_) {}
 try {
-  const saved=JSON.parse(store.get(queueKey())||'[]');
-  if (token() && trip && Array.isArray(saved)) {
-    pending=saved;
-    pending.forEach(op=>apply(trip,op));
-    if (pending.length) note('Offline edits waiting to sync');
-  }
-} catch (_) {}
+  const q = JSON.parse(store.get(K.pending)||'null');
+  if (q?.repo === repo() && Array.isArray(q.ops)) pending = q.ops;
+} catch(_) {}
+if (trip) pending.forEach(op => apply(trip,op));
 render(); route();
-async function sync(){
-  if (!token()) return;
-  try { if (!sha && pending.length) await pull(); await push(); if (pending.length) return; await pull(); note(''); render(); route() }
-  catch(e) { note((trip ? 'Showing the copy saved on this device. ' : '') + e.message) }
+function sync(){
+  if (!token() || inFlight) return inFlight;
+  inFlight = (async () => {
+    let ok = false;
+    try { await pull(); await push(); ok = true; note(''); render(); route() }
+    catch(e) {
+      const queued = pending.length ? (saveQueue() ? ' Edits are queued on this device.' : ' Keep this page open to preserve your unsaved edits.') : '';
+      note((trip ? 'Showing the copy on this device. ' : '') + e.message + queued);
+    }
+    finally {
+      inFlight = null;
+      if (ok && pending.length) { clearTimeout(pushTimer); pushTimer = setTimeout(sync, 250); }
+    }
+  })();
+  return inFlight;
 }
-addEventListener('online',sync);
 sync();
+addEventListener('online', sync);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState==='visible') sync() });
 setInterval(renderNext, 60000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
