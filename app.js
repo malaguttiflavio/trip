@@ -110,13 +110,13 @@ function overview(plan,tasks){
     <h2>${imminent?'Travel checkpoint':first?'Next checklist item':'Checklist clear'}</h2>
     ${first?checkRow(first):''}
     <div class="row"><a class="btn sm" href="#todo">${open.length} open tasks</a>
-    <a class="btn sm" href="#refs">Booking codes</a></div>
+    <a class="btn sm" href="#refs">Booking codes</a><a class="btn sm" href="#timeline">Day by day</a></div>
     <details ${gaps.length?'open':''}><summary style="margin-top:14px;cursor:pointer;color:var(--sunink);font-weight:600">${gaps.length} travel steps to confirm</summary>
     ${gaps.map(i=>`<div class="row" style="border-top:1px solid var(--line);padding:6px 0">
       <div style="flex:1"><div class="sm-mute">${esc(i.date?fmtDay(i.date):'No date')}</div><b>${esc(i.title)}</b></div>
       <button class="btn sm" data-edit="${esc(i.id)}">Update</button></div>`).join('')}
     </details><p class="sm-mute">Update each leg when arranged. Checking off a task leaves its booking status unchanged.</p></div>
-    <p class="sm-mute">Local times · WET in Portugal · CET one hour ahead. Proposed times are estimates.</p>`;
+`;
 }
 function itemHTML(i){
   const ft = [i.from,i.to].filter(Boolean).join(' → ');
@@ -124,6 +124,49 @@ function itemHTML(i){
   <h3>${esc(i.title)} ${unresolved(i)?'<span class="pill todo">Proposed</span>':pill(i.status)}</h3>${ft?`<div class="ft">${esc(ft)}</div>`:''}
   ${i.detail?`<div class="dt">${esc(i.detail)}</div>`:''}
   <div class="row">${links(i)}<span class="kind">${esc(KINDS[i.kind]||i.kind)}</span>${i.ref?`<span class="ref">${esc(i.ref)}</span><button class="btn sm" data-copy="${esc(i.ref)}">Copy</button>`:''}<button class="btn sm" data-edit="${esc(i.id)}">Edit</button></div></div></div>`;
+}
+// ---------- timeline ----------
+const addDays = (d,n) => { const x=new Date(d+'T12:00:00Z'); x.setUTCDate(x.getUTCDate()+n); return x.toISOString().slice(0,10) };
+const fmtShort = d => new Date(d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+const localToday = () => { const n=new Date(); return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0') };
+function linkList(list){
+  const seen = new Set();
+  return list.filter(l => l && /^https:\/\//.test(l.url) && !seen.has(l.url) && seen.add(l.url)).map(l =>
+    `<a class="btn sm" target="_blank" rel="noopener noreferrer" href="${esc(l.url)}">${esc(l.label)} ↗</a>`).join(' ');
+}
+function timeline(days, keys, plan, tasks){
+  const dated = plan.filter(i => i.date && !isOption(i));
+  if (!dated.length) return '<p class="note">No plan items yet.</p>';
+  const dates = dated.map(i=>i.date).sort(), first = dates[0], last = dates[dates.length-1];
+  const stays = dated.filter(i=>i.kind==='stay').sort(sortT);
+  const stayOn = d => { let s=null; for (const x of stays) if (x.date<=d) s=x; return s };
+  const meta = trip.days || {}, today = localToday();
+  const all = []; for (let d=first; d<=last; d=addDays(d,1)) all.push(d);
+  const dayNo = d => all.indexOf(d)+1;
+  const dayList = d => { const l=[...(days[d]||[])]; tasks.filter(i=>i.date===d && i.status!=='done' && !l.includes(i)).forEach(i=>l.push(i)); return l.sort((a,b)=>a.time && !b.time?-1:b.time && !a.time?1:sortT(a,b)) };
+  const busy = d => dayList(d).length || (meta[d]||{}).summary;
+  const sleepLine = d => d===last ? 'Home' : (stayOn(d)||{}).title || '';
+  const chips = all.filter(busy).map(k=>`<button class="btn sm" data-day="${esc(k)}">${esc(fmtShort(k))}</button>`).join('');
+  let html = `<p class="sm-mute">Local times · WET in Portugal · CET one hour ahead. Proposed times are estimates.</p><div class="row">${chips}</div>`;
+  for (let n=0; n<all.length; ) {
+    const d = all[n];
+    if (!busy(d)) {
+      let k = 1; while (n+k<all.length-1 && !busy(all[n+k])) k++;
+      const e = all[n+k-1], s = stayOn(d), isToday = today>=d && today<=e;
+      html += `<div class="tl quiet ${isToday?'today':''}"><h2>${esc(k>1?fmtShort(d)+' – '+fmtShort(e):fmtDay(d))}<span>Day ${n+1}${k>1?'–'+(n+k):''}${isToday?' · Today':''}</span></h2>
+        <p class="sum">${esc(s ? 'Free '+(k>1?'days':'day')+' · sleep at '+s.title : 'Free day')}</p>
+        ${s && (s.links||[]).length ? `<div class="row">${linkList(s.links)}</div>` : ''}</div>`;
+      n += k; continue;
+    }
+    const m = meta[d] || {}, list = dayList(d), lks = linkList(m.links||[]), sl = sleepLine(d);
+    html += `<div class="day ${d===today?'today':''}" id="day-${esc(d)}" style="scroll-margin-top:72px"><h2>${esc(fmtDay(d))}<span>Day ${dayNo(d)}${d===today?' · Today':''} · ${list.length} item${list.length===1?'':'s'}</span></h2>
+      <div class="dayinfo">${m.summary?`<p class="sum">${esc(m.summary)}</p>`:''}${sl?`<div class="sm-mute">Sleep: <b>${esc(sl)}</b></div>`:''}${lks?`<div class="row">${lks}</div>`:''}</div>
+      ${list.filter(i=>!isOption(i)).map(i=>i.kind==='task'?checkRow(i):itemHTML(i)).join('')}
+      ${list.some(isOption) ? '<h3 class="option-label">Route options · not booked</h3>' + list.filter(isOption).map(itemHTML).join('') : ''}</div>`;
+    n++;
+  }
+  if (days['']) html += `<div class="day" id="day-"><h2>Not scheduled yet<span>${days[''].length} items</span></h2>${days[''].map(i=>i.kind==='task'?checkRow(i):itemHTML(i)).join('')}</div>`;
+  return html;
 }
 function render(){
   if (!trip) return;
@@ -137,7 +180,8 @@ function render(){
   timedTasks.forEach(i=>days[i.date].push(i));
   for (const day of Object.values(days)) day.sort((a,b)=>a.time && !b.time?-1:b.time && !a.time?1:sortT(a,b));
   const keys = Object.keys(days).sort((a,b) => !a?1:!b?-1:a.localeCompare(b));
-  $('#plan').innerHTML = overview(plan,tasks) + '<div class="row">'+keys.map(k=>`<button class="btn sm" data-day="${esc(k)}">${esc(k?fmtDay(k).split(',').pop(): 'Undated')}</button>`).join('')+'</div>' + keys.map(k => `<div class="day" id="day-${esc(k)}" style="scroll-margin-top:72px"><h2>${k?esc(fmtDay(k)):'Not scheduled yet'}<span>${days[k].length} item${days[k].length>1?'s':''}</span></h2>${days[k].filter(i=>!isOption(i)).map(i=>i.kind==='task'?checkRow(i):itemHTML(i)).join('') + (days[k].some(isOption) ? '<h3 class="option-label">Route options · not booked</h3>' + days[k].filter(isOption).map(itemHTML).join('') : '')}</div>`).join('') || '<p class="note">No plan items yet.</p>';
+  $('#plan').innerHTML = overview(plan,tasks);
+  $('#timeline').innerHTML = timeline(days,keys,plan,tasks);
   const a = trip.arrival || {};
   $('#a-intro').textContent = a.intro || ''; $('#a-verdict').textContent = a.verdict || ''; $('#a-note').textContent = a.note || '';
   $('#a-verdict').hidden = !a.verdict;
@@ -175,7 +219,7 @@ function renderNext(){
 }
 
 // ---------- views ----------
-const VIEWS = ['plan','arrival','todo','refs','sync'];
+const VIEWS = ['plan','timeline','arrival','todo','refs','sync'];
 function route(){
   const connected = !!token() && !!trip;
   $('#setup').hidden = connected; $('#nav').hidden = !connected;
@@ -183,7 +227,7 @@ function route(){
   VIEWS.forEach(x => { $('#v-'+x).hidden = !connected || x!==v });
   document.querySelectorAll('#tabs a').forEach(a => { if (a.getAttribute('href')==='#'+v) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current') });
 }
-addEventListener('hashchange', () => { route(); window.scrollTo(0,0) });
+addEventListener('hashchange', () => { route(); window.scrollTo(0,0); if (location.hash==='#timeline') document.querySelector('#timeline .today')?.scrollIntoView() });
 
 // ---------- events ----------
 document.addEventListener('click', async e => {

@@ -8,6 +8,8 @@ A single-page web app with no build step and no backend, served by GitHub Pages:
 
 - **[index.html](index.html)**: the page and its styles.
 - **[app.js](app.js)**: rendering, editing and GitHub sync.
+
+Tabs: **Plan** (next checklist item and legs still to confirm), **Timeline** (each day: summary, where you sleep, legs, to-dos and links; free days are grouped), **Arrival**, **To do**, **Refs & info**, **Sync**.
 - **[sw.js](sw.js)**: offline cache for the app shell only. Trip data is never cached by it.
 
 ## Where the data lives
@@ -23,7 +25,7 @@ contents API with a fine-grained token that is:
 The page syncs when it opens, returns to the foreground, gets back online, or you tap **Sync → Refresh now**.
 Local changes are queued between app restarts, then applied to the latest file before saving. For simultaneous
 changes to the same field, the last sync wins. The local copy stays available offline.
-In Plan, dated `option` and `best` status items sit below the main schedule; only timed bookings drive the countdown.
+In Timeline, dated `option` and `best` status items sit below each day's schedule; only timed bookings drive the countdown.
 
 **Sync → Disconnect this device** removes the token and the saved copy.
 

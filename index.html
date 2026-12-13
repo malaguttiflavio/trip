@@ -45,6 +45,18 @@ nav a[aria-current=page]{color:var(--ink);border-color:var(--sun)}
 .note:empty{display:none}
 section{padding:6px 0 calc(40px + env(safe-area-inset-bottom))}
 section[hidden],[hidden]{display:none!important}
+.day.today h2{color:var(--sun)}
+.dayinfo{margin-top:8px}
+.dayinfo .sum{margin:0 0 4px}
+.tl{margin-top:16px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);scroll-margin-top:72px}
+.tl.today{border-color:var(--sun);box-shadow:inset 0 0 0 1px var(--sun)}
+.tl.quiet{background:var(--foam)}
+.tl h2{font-size:19px;display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.tl h2 span{font:500 13px Inter,sans-serif;color:var(--mute);white-space:nowrap}
+.tl .sum{margin:6px 0 4px}
+.tl ul{list-style:none;margin:8px 0 0;padding:0}
+.tl li{display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:15px}
+.tl li .t{color:var(--mute);font-variant-numeric:tabular-nums;font-size:14px}
 .day{margin-top:22px}
 .day h2{font-size:20px;display:flex;justify-content:space-between;gap:10px;align-items:baseline;border-bottom:2px solid var(--ink);padding-bottom:6px}
 .option-label{font-size:15px;margin-top:16px;color:var(--mute)}
@@ -93,7 +105,7 @@ code{overflow-wrap:anywhere;background:var(--foam);padding:1px 5px;border-radius
 <div class="next" id="next" hidden></div>
 </div></header>
 <nav id="nav" hidden><div class="wrap" id="tabs">
-<a href="#plan">Plan</a><a href="#arrival">Arrival</a><a href="#todo">To do</a><a href="#refs">Refs &amp; info</a><a href="#sync">Sync</a>
+<a href="#plan">Plan</a><a href="#timeline">Timeline</a><a href="#arrival">Arrival</a><a href="#todo">To do</a><a href="#refs">Refs &amp; info</a><a href="#sync">Sync</a>
 </div></nav>
 <main class="wrap">
 <p class="note" id="status" role="status"></p>
@@ -110,6 +122,7 @@ code{overflow-wrap:anywhere;background:var(--foam);padding:1px 5px;border-radius
 <p class="sm-mute" id="setupmsg" aria-live="polite"></p>
 </div>
 <section id="v-plan" hidden><div id="plan"></div></section>
+<section id="v-timeline" hidden><div id="timeline"></div></section>
 <section id="v-arrival" hidden>
 <p class="lead" id="a-intro"></p>
 <p class="verdict" id="a-verdict"></p>
